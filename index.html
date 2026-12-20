@@ -214,7 +214,7 @@ const when = t => t && t.toDate ? t.toDate().toLocaleString("ar-EG") : "";
 const fmt = n => Number(n).toLocaleString("ar-EG") + " ج.م";
 
 async function loadCat(){
-  try { const s = await F.getDoc(F.doc(db,"config","catalog")); if (s.exists()) return s.data(); } catch(e){}
+  try { const s = await F.getDoc(F.doc(db,"config","catalog")); if (s.exists()) return {games:structuredClone(DEFAULT_GAMES), pay:DEFAULT_PAY, ...s.data()}; } catch(e){}
   return {games:structuredClone(DEFAULT_GAMES), pay:DEFAULT_PAY};
 }
 function device(){
@@ -365,13 +365,13 @@ $("rsend").onclick = async () => {
 };
 
 let role, me, tab = "orders", ORD = [], USR = [], MODE = "users", draft;
-const T = [["orders","الطلبات",0],["prices","الأسعار",1],["codes","الأكواد",1],["users","الإدارة",0],["roles","الحظر والمشرفين",0],["reports","البلاغات",0]];
+const T = [["orders","الطلبات",0],["prices","الأسعار",1],["codes","الأكواد",1],["users","الإدارة",0],["roles","الحظر والمشرفين",0],["reports","البلاغات",0],["update","التحديث",1]];
 const v = h => $("view").innerHTML = h;
 const ST = {pending:"معلق", done:"تم الشحن", rejected:"مرفوض", open:"جديد", answered:"تم الرد", closed:"مغلق"};
 function go(t){
   tab = t;
   $("nav").innerHTML = T.filter(x => !x[2] || role === "owner").map(x => `<button data-t="${x[0]}" class="${x[0]===t?"on":""}">${x[1]}</button>`).join("");
-  ({orders, prices:() => prices(), codes, users:() => users("users"), roles:() => users("roles"), reports})[t]().catch(e => v('<div class="card err">'+esc(e.message)+'</div>'));
+  ({orders, prices:() => prices(), codes, users:() => users("users"), roles:() => users("roles"), reports, update:updateTab})[t]().catch(e => v('<div class="card err">'+esc(e.message)+'</div>'));
 }
 $("nav").onclick = e => { const b = e.target.closest("[data-t]"); if (b) go(b.dataset.t); };
 
@@ -439,6 +439,20 @@ function drawUsers(){
     <div class="note">${esc(x.email)}</div><div class="note">مرات الدخول: ${x.loginCount||0} • طلبات الشحن: ${x.orderCount||0} • آخر دخول: ${when(x.lastLogin)}</div>${b?`<div class="btns">${b}</div>`:""}</div>`;
   }).join("");
 }
+
+// ---- التحديث
+async function updateTab(){
+  v(`<div class="card"><b>اسم الموقع</b>
+  <p class="note">بيظهر في عنوان الصفحة وفي التاب لكل الزباين فورًا. اسم الأيقونة على الشاشة الرئيسية بيتغير من ملف manifest على GitHub.</p>
+  <input id="brand" value="${esc(cat.brand || "سـامـي سـتـور")}">
+  <div class="btns"><button class="mini good" data-a="savebrand">حفظ الاسم</button></div></div>
+  <div class="card"><b>نشر تحديث للجميع</b>
+  <p class="note">بعد ما ترفع ملفات جديدة على GitHub، اضغط هنا، وهيظهر لكل اللي فاتح الموقع أو التطبيق شريط "تحديث الآن" في نفس اللحظة.</p>
+  <button class="go" style="width:100%" data-a="publish">نشر التحديث للجميع</button><p class="note" id="pmsg"></p></div>
+  <div class="card"><b>تحديث جهازي</b>
+  <p class="note">يمسح النسخة القديمة المخزّنة ويحمّل آخر نسخة على الجهاز اللي إنت فيه.</p>
+  <div class="btns"><button class="mini" data-a="selfupd">تحديث الآن على جهازي</button></div></div>`);
+}
 // ---- البلاغات
 async function reports(){
   v("جاري التحميل…");
@@ -454,12 +468,23 @@ async function sendReply(id, text){
   await F.updateDoc(F.doc(db,"reports",id), {replies:F.arrayUnion({by:me.name, text:text.trim(), at:Date.now()}), status:"answered"}); reports();
 }
 const act = {
+  savebrand: async () => {
+    const n = $("brand").value.trim(); if (!n) return alert("اكتب الاسم.");
+    await F.setDoc(F.doc(db,"config","catalog"), {brand:n}, {merge:true}); cat.brand = n; applyBrand();
+    try { localStorage.removeItem("cat"); } catch(e){}
+    alert("تم حفظ الاسم ✓");
+  },
+  publish: async () => {
+    await F.setDoc(F.doc(db,"config","app"), {version:Date.now(), by:me.name}, {merge:true});
+    $("pmsg").textContent = "تم نشر التحديث ✓ هيظهر الشريط لكل اللي فاتح الموقع دلوقتي.";
+  },
+  selfupd: () => forceReload(),
   more:() => orders(true), refresh:() => orders(),
   zoom:(d,b) => b.classList.toggle("big"),
   st: async d => { await F.updateDoc(F.doc(db,"orders",d.id), {status:d.v, handledBy:me.name}); ORD.find(o => o.id === d.id).status = d.v; drawOrders($("flt").value); },
   del:d => { draft.games[d.g].sections[d.s].items.splice(d.i,1); prices(true); },
   add:d => { draft.games[d.g].sections[d.s].items.push({n:"",u:"",price:0}); prices(true); },
-  save: async () => { await F.setDoc(F.doc(db,"config","catalog"), {games:draft.games, pay:draft.pay}); cat = structuredClone(draft); $("smsg").textContent = "تم الحفظ ✓"; },
+  save: async () => { await F.setDoc(F.doc(db,"config","catalog"), {games:draft.games, pay:draft.pay}, {merge:true}); cat = structuredClone(draft); $("smsg").textContent = "تم الحفظ ✓"; },
   addcode: async () => {
     const n = $("cn").value.trim().replace(/\s+/g," "), a = +$("ca").value;
     if (!n || !(a > 0) || n.includes("/")) return alert("اكتب اسم الكود وقيمة الخصم (بدون /).");
@@ -490,12 +515,13 @@ gate((u,p,r) => {
   U = u; me = {uid:u.uid, name:u.displayName || u.email}; role = r;
   $("who").textContent = me.name + (r === "owner" ? " (أدمن)" : r === "mod" ? " (مشرف)" : "");
   if (r !== "user") $("adm").hidden = false;
+  watchApp();
   let old = null; try { old = localStorage.getItem("cat"); } catch(e){}
-  if (old) { cat = JSON.parse(old); $("pay").textContent = cat.pay; render(); }
+  if (old) { cat = JSON.parse(old); $("pay").textContent = cat.pay; render(); applyBrand(); }
   loadCat().then(c => {
     const s = JSON.stringify(c);
     if (s === old) return;
-    cat = c; chosen = null; $("pay").textContent = c.pay; render();
+    cat = c; chosen = null; $("pay").textContent = c.pay; render(); applyBrand();
     try { localStorage.setItem("cat", s); } catch(e){}
   });
 });
@@ -533,11 +559,25 @@ async function checkUpdate(){
   if (baseSig === null) { baseSig = s; return; }
   if (s !== baseSig) { updShown = true; $("updbar").hidden = false; }
 }
-$("upd").onclick = async () => {
+async function forceReload(){
   try { const rg = await navigator.serviceWorker.getRegistration(); if (rg) await rg.update(); } catch(e){}
   try { for (const k of await caches.keys()) await caches.delete(k); } catch(e){}
   location.reload();
-};
+}
+$("upd").onclick = forceReload;
+function applyBrand(){
+  const n = cat && cat.brand; if (!n) return;
+  document.title = n; document.querySelectorAll("h1").forEach(h => h.textContent = n);
+}
+let appVer = null, appWatching = false;
+function watchApp(){
+  if (appWatching) return; appWatching = true;
+  F.onSnapshot(F.doc(db, "config", "app"), s => {
+    const v = s.exists() ? s.data().version : 0;
+    if (appVer === null) { appVer = v; return; }
+    if (v !== appVer) { updShown = true; $("updbar").hidden = false; }
+  }, () => {});
+}
 checkUpdate();
 setInterval(checkUpdate, CHECK_MS);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
