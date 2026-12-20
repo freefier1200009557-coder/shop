@@ -7,12 +7,13 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="سـامـي سـتـور">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>شحن جواهر فري فاير وشدات ببجي وجميع الألعاب</title>
+<title>سـامـي سـتـور</title>
 <meta name="description" content="شحن جواهر فري فاير وشدات ببجي وجميع الألعاب. ادفع بأورنج كاش وارفع صورة التحويل.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="ar_EG">
-<meta property="og:site_name" content="ZEXO TOPUP">
+<meta property="og:site_name" content="سـامـي سـتـور">
 <meta property="og:title" content="شحن جواهر فري فاير وشدات ببجي وجميع الألعاب">
 <meta property="og:description" content="باقات بأسعار واضحة، ادفع بأورنج كاش وارفع صورة التحويل وسيتم تنفيذ طلبك.">
 <meta property="og:url" content="https://freefier1200009557-coder.github.io/shop/">
@@ -84,6 +85,8 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--ac);box-
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
 .row2 button{grid-column:1/-1}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#updbar{position:fixed;top:0;left:0;right:0;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:linear-gradient(135deg,#19c37d,#0fa968);color:#fff;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+#upd{border:0;border-radius:10px;padding:8px 16px;background:#fff;color:#0a6b43;font:inherit;font-weight:800;cursor:pointer}
 </style>
 <script>
 addEventListener("error", function(e){ var b = document.getElementById("bmsg");
@@ -91,9 +94,10 @@ addEventListener("error", function(e){ var b = document.getElementById("bmsg");
 </script>
 </head>
 <body data-game="ff">
-<section id="boot" class="login"><h1>شحن فري فاير وببجي</h1><p class="sub" id="bmsg">جاري التحميل…</p></section>
+<div id="updbar" hidden><span>في تحديث جديد للتطبيق</span><button id="upd" type="button">تحديث الآن</button></div>
+<section id="boot" class="login"><h1>سـامـي سـتـور</h1><p class="sub" id="bmsg">جاري التحميل…</p></section>
 <section id="login" class="login" hidden>
-  <h1>شحن فري فاير وببجي</h1><p class="sub">سجّل الدخول عشان تكمل</p>
+  <h1>سـامـي سـتـور</h1><p class="sub">سجّل الدخول عشان تكمل</p>
   <button class="go gg" id="gbtn">الدخول بحساب جوجل</button>
   <button class="go fb" id="fbtn">الدخول بحساب فيسبوك</button>
   <p class="err" id="lmsg"></p>
@@ -107,7 +111,7 @@ addEventListener("error", function(e){ var b = document.getElementById("bmsg");
   <button class="mini" id="out">خروج</button></span></header>
 <div id="shop">
 <main>
-<h1>شحن فري فاير وببجي</h1>
+<h1>سـامـي سـتـور</h1>
 <p class="sub">اختار الباقة، حوّل بأورنج كاش، وارفع صورة التحويل.</p>
 <div class="tabs">
   <button class="tab" data-g="ff" aria-selected="true">فري فاير</button>
@@ -509,6 +513,37 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e;
 $("inst").onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $("inst").hidden = true; };
 addEventListener("appinstalled", () => { $("inst").hidden = true; });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
+// ===== تحديث التطبيق: يظهر زرار "تحديث الآن" لما أي ملف في الموقع يتغيّر =====
+const WATCH_TEXT = ["./index.html", "manifest.json", "sw.js"];
+const WATCH_FILES = ["icon-192.png", "icon-512.png", "icon-maskable-512.png", "preview.jpg"];
+const CHECK_MS = 60000;
+let baseSig = null, updShown = false;
+function hash(s){ let a = 5381; for (let i = 0; i < s.length; i++) a = ((a << 5) + a + s.charCodeAt(i)) | 0; return (a >>> 0).toString(36); }
+async function siteSig(){
+  try {
+    const q = "?_=" + Date.now();
+    const t = await Promise.all(WATCH_TEXT.map(async f => { const r = await fetch(f + q, {cache: "no-store"}); if (!r.ok) throw 0; return hash(await r.text()); }));
+    const b = await Promise.all(WATCH_FILES.map(async f => { const r = await fetch(f + q, {method: "HEAD", cache: "no-store"}); if (!r.ok) throw 0; return r.headers.get("content-length") || "0"; }));
+    return t.concat(b).join(",");
+  } catch(e){ return null; }
+}
+async function checkUpdate(){
+  if (updShown || document.hidden) return;
+  const s = await siteSig(); if (!s) return;
+  if (baseSig === null) { baseSig = s; return; }
+  if (s !== baseSig) { updShown = true; $("updbar").hidden = false; }
+}
+$("upd").onclick = async () => {
+  try { const rg = await navigator.serviceWorker.getRegistration(); if (rg) await rg.update(); } catch(e){}
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch(e){}
+  location.reload();
+};
+checkUpdate();
+setInterval(checkUpdate, CHECK_MS);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
+addEventListener("focus", checkUpdate);
+addEventListener("online", checkUpdate);
+
 </script>
 </body>
 </html>
