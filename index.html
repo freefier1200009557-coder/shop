@@ -4,8 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0f14">
-<title>شحن فري فاير وببجي | جواهر وشدات</title>
-<meta name="description" content="شحن جواهر فري فاير وشدات ببجي في مصر. ادفع بأورنج كاش وابعت طلبك.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>شحن جواهر فري فاير وشدات ببجي وجميع الألعاب</title>
+<meta name="description" content="شحن جواهر فري فاير وشدات ببجي وجميع الألعاب. ادفع بأورنج كاش وارفع صورة التحويل.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:site_name" content="ZEXO TOPUP">
+<meta property="og:title" content="شحن جواهر فري فاير وشدات ببجي وجميع الألعاب">
+<meta property="og:description" content="باقات بأسعار واضحة، ادفع بأورنج كاش وارفع صورة التحويل وسيتم تنفيذ طلبك.">
+<meta property="og:url" content="https://freefier1200009557-coder.github.io/shop/">
+<meta property="og:image" content="https://freefier1200009557-coder.github.io/shop/preview.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1000">
+<meta property="og:image:height" content="1000">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://freefier1200009557-coder.github.io/shop/preview.jpg">
 <style>
 :root{color-scheme:dark;--bg:#0d0f14;--card:#161a23;--card2:#1d2230;--line:#2a3142;--ink:#f3f5f9;--mute:#8e97a8;--ok:#19c37d;--ok2:#0fa968;--bad:#ff6b6b;--ac:#ff5a1f;--ac2:#ff8a3d}
 body[data-game=pubg]{--ac:#f2b01e;--ac2:#ffd35c}
@@ -85,6 +101,7 @@ addEventListener("error", function(e){ var b = document.getElementById("bmsg");
 
 <div id="app" hidden>
 <header class="top"><span id="who"></span><span>
+  <button class="mini good" id="inst" hidden>تثبيت التطبيق</button>
   <button class="mini warn" id="rbtn">إبلاغ</button>
   <button class="mini" id="adm" hidden>لوحة التحكم</button>
   <button class="mini" id="out">خروج</button></span></header>
@@ -486,6 +503,12 @@ $("adm").onclick = async () => {
   if (on) { cat = await loadCat(); go(tab); }
 };
 
+
+let deferred = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("inst").hidden = false; });
+$("inst").onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $("inst").hidden = true; };
+addEventListener("appinstalled", () => { $("inst").hidden = true; });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 </script>
 </body>
 </html>
