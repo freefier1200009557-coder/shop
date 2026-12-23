@@ -6,6 +6,14 @@ service cloud.firestore {
     function isOwner() { return signedIn() && request.auth.token.email_verified == true && request.auth.token.email == 'freefier1200009557@gmail.com'; }
     function isMod() { return signedIn() && exists(uref()) && get(uref()).data.role == 'mod' && get(uref()).data.banned == false; }
     function isStaff() { return isOwner() || isMod(); }
+    function pcfg() { return get(/databases/$(db)/documents/config/points).data; }
+    function winId() {
+      return (request.time.toMillis() % 86400000) < 36000000
+        ? math.floor(request.time.toMillis() / 86400000) * 2
+        : ((request.time.toMillis() % 86400000) < 82800000
+            ? math.floor(request.time.toMillis() / 86400000) * 2 + 1
+            : math.floor(request.time.toMillis() / 86400000) * 2 + 2);
+    }
     function notBanned() { return signedIn() && exists(uref()) && get(uref()).data.banned == false; }
 
     match /config/{d} { allow read: if signedIn(); allow write: if isOwner(); }
@@ -15,20 +23,38 @@ service cloud.firestore {
       allow read: if signedIn() && (request.auth.uid == uid || isStaff());
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.role == 'user' && request.resource.data.banned == false
-        && request.resource.data.loginCount == 1 && request.resource.data.orderCount == 0;
+        && request.resource.data.loginCount == 1 && request.resource.data.orderCount == 0
+        && request.resource.data.get('points', 0) == 0;
       allow update: if isOwner()
         || (signedIn() && request.auth.uid == uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastLogin','loginCount','name','email','photo','orderCount'])
             && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['orderCount'])
                 || request.resource.data.orderCount == resource.data.orderCount + 1))
+        || (signedIn() && request.auth.uid == uid
+            && pcfg().on == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['points','earnW','earnN','lastEarn','views','earned'])
+            && request.resource.data.points == resource.data.get('points', 0) + pcfg().ppv
+            && request.resource.data.earnW == winId()
+            && request.resource.data.views == resource.data.get('views', 0) + 1
+            && request.resource.data.earned == resource.data.get('earned', 0) + pcfg().ppv
+            && request.resource.data.earnN == (resource.data.get('earnW', -1) == winId() ? resource.data.get('earnN', 0) + 1 : 1)
+            && request.resource.data.earnN <= pcfg().cap
+            && request.resource.data.lastEarn == request.time
+            && request.time > resource.data.get('lastEarn', timestamp.date(2000, 1, 1)) + duration.value(20, 's'))
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['points'])
+            && request.resource.data.points >= 0
+            && request.resource.data.points < resource.data.get('points', 0))
         || (isMod() && resource.data.role == 'user' && resource.data.email != 'freefier1200009557@gmail.com'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banned']));
     }
-    match /ledger/{id} { allow read, write: if isOwner(); }
-
     match /orders/{id} {
       allow create: if notBanned() && request.resource.data.uid == request.auth.uid
-        && request.resource.data.status == 'pending' && request.resource.data.shot.size() < 900000;
+        && request.resource.data.status == 'pending' && request.resource.data.shot.size() < 900000
+        && (request.resource.data.get('pts', 0) == 0
+            || (request.resource.data.pts is int && request.resource.data.pts > 0
+                && get(uref()).data.get('points', 0) >= request.resource.data.pts
+                && getAfter(uref()).data.get('points', 0) == get(uref()).data.get('points', 0) - request.resource.data.pts));
       allow read: if signedIn() && (resource.data.uid == request.auth.uid || isStaff());
       allow update: if isStaff();
       allow delete: if isOwner();

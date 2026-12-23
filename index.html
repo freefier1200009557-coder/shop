@@ -93,6 +93,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #upd{border:0;border-radius:10px;padding:8px 16px;background:#fff;color:#0a6b43;font:inherit;font-weight:800;cursor:pointer}
 h1.brand{display:inline-flex;align-items:center;justify-content:center;gap:12px;font-size:2.4rem;font-weight:800;letter-spacing:.5px;color:#ffc4c4;text-shadow:0 0 16px rgba(255,120,120,.6),0 0 38px rgba(255,90,90,.3),0 2px 0 rgba(110,20,20,.7)}
 h1.brand::before,h1.brand::after{content:"\2726";font-size:1rem;color:#ffd6d6;text-shadow:0 0 12px rgba(255,130,130,.9)}
+#redeem{height:54px;border:0;border-radius:14px;padding:0 14px;background:linear-gradient(135deg,#f2b01e,#d99a0b);color:#1a1200;font:inherit;font-weight:800;cursor:pointer}
+.pkg .pt{color:#ffd35c;font-size:.82rem;margin-top:2px}
 </style>
 <script>
 addEventListener("error", function(e){ var b = document.getElementById("bmsg");
@@ -112,6 +114,7 @@ addEventListener("error", function(e){ var b = document.getElementById("bmsg");
 <div id="app" hidden>
 <header class="top"><span id="who"></span><span class="hb">
   <button class="mini good" id="refreshbtn" type="button">تحديث</button>
+  <button class="mini" id="earnbtn" type="button" style="border-color:#f2b01e;color:#f2b01e">مشاهدة وكسب النقاط</button>
   <button class="mini good" id="inst" hidden>تثبيت التطبيق</button>
   <button class="mini warn" id="rbtn">إبلاغ</button>
   <button class="mini" id="adm" hidden>لوحة التحكم</button>
@@ -151,13 +154,23 @@ addEventListener("error", function(e){ var b = document.getElementById("bmsg");
   <input id="shot" type="file" accept="image/*">
 </div>
 <p class="err" id="err" role="alert"></p>
+<p class="note" id="ver" style="text-align:center">الإصدار 1.0</p>
 </main>
 
 <div class="bar"><div>
   <div class="sum"><small>الطلب</small><b id="sumName">اختار باقة</b></div>
+  <button id="redeem" type="button" hidden>استبدال بنقاط</button>
   <button class="go" id="send" type="button">إرسال الطلب</button>
 </div></div>
 
+<div id="earnm" class="modal" hidden><div class="sheet">
+  <h2>مشاهدة وكسب النقاط</h2>
+  <p class="note" id="einfo"></p>
+  <button class="go" id="ewatch" type="button">ابدأ المشاهدة</button>
+  <button class="go" id="eclaim" type="button" hidden>استلم النقاط</button>
+  <p class="note" id="emsg"></p>
+  <button class="mini" id="eclose" type="button">إغلاق</button>
+</div></div>
 <div id="rep" class="modal" hidden><div class="sheet">
   <h2>إبلاغ عن مشكلة</h2>
   <textarea id="rtext" placeholder="اكتب المشكلة اللي عندك…"></textarea>
@@ -249,7 +262,7 @@ async function ensureUser(u){
   const r = F.doc(db,"users",u.uid), s = await F.getDoc(r);
   const base = {name:u.displayName||"", email:u.email||"", photo:u.photoURL||"", lastLogin:F.serverTimestamp()};
   if (!s.exists()) {
-    const d = {...base, role:"user", banned:false, loginCount:1, orderCount:0, createdAt:F.serverTimestamp()};
+    const d = {...base, role:"user", banned:false, loginCount:1, orderCount:0, points:0, createdAt:F.serverTimestamp()};
     await F.setDoc(r,d); return d;
   }
   await F.updateDoc(r,{...base, loginCount:F.increment(1)});
@@ -278,13 +291,14 @@ function gate(cb){
     } catch(e){ $("lmsg").textContent = "تعذر الدخول: " + e.message; $("login").hidden = false; }
   });
 }
-let cat, game = "ff", chosen = null, disc = 0, codeName = "", U;
+let cat, game = "ff", chosen = null, disc = 0, codeName = "", U, P = {}, PC = {on:false};
 const el = (t,c,x) => { const e = document.createElement(t); if (c) e.className = c; if (x) e.textContent = x; return e; };
 const title = p => ["حزمة","عضوية","Booyah Pass"].includes(p.u) ? p.n : p.n + " " + p.u;
 const final = () => chosen ? Math.max(chosen.price - disc, 0) : 0;
 function summary(){
   $("sumName").textContent = chosen ? title(chosen) + " • " + fmt(final()) : "اختار باقة";
   $("amt").textContent = chosen ? fmt(final()) : "المبلغ";
+  $("redeem").hidden = !(chosen && chosen.pts > 0);
 }
 function render(){
   const list = $("list"); list.textContent = "";
@@ -296,6 +310,7 @@ function render(){
       b.type = "button"; b.setAttribute("aria-pressed","false");
       b.append(el("span","n",p.n), el("span","u",p.u));
       if (p.gift) b.appendChild(el("span","gift",p.gift));
+      if (p.pts > 0) b.appendChild(el("span","pt","⭐ " + p.pts + " نقطة"));
       b.appendChild(el("span","p",fmt(p.price)));
       b.onclick = () => {
         chosen = p;
@@ -372,13 +387,13 @@ $("rsend").onclick = async () => {
 };
 
 let role, me, tab = "orders", ORD = [], USR = [], MODE = "users", draft;
-const T = [["orders","الطلبات",0],["prices","الأسعار",1],["codes","الأكواد",1],["users","الإدارة",0],["roles","الحظر والمشرفين",0],["reports","البلاغات",0],["update","التحديث",1],["ledger","الأرباح والسحب",1]];
+const T = [["orders","الطلبات",0],["prices","الأسعار",1],["codes","الأكواد",1],["users","الإدارة",0],["roles","الحظر والمشرفين",0],["reports","البلاغات",0],["update","التحديث",1],["ledger","الأرباح والسحب",1],["points","النقاط",1]];
 const v = h => $("view").innerHTML = h;
 const ST = {pending:"معلق", done:"تم الشحن", rejected:"مرفوض", open:"جديد", answered:"تم الرد", closed:"مغلق"};
 function go(t){
   tab = t;
   $("nav").innerHTML = T.filter(x => !x[2] || role === "owner").map(x => `<button data-t="${x[0]}" class="${x[0]===t?"on":""}">${x[1]}</button>`).join("");
-  ({orders, prices:() => prices(), codes, users:() => users("users"), roles:() => users("roles"), reports, update:updateTab, ledger:ledgerTab})[t]().catch(e => v('<div class="card err">'+esc(e.message)+'</div>'));
+  ({orders, prices:() => prices(), codes, users:() => users("users"), roles:() => users("roles"), reports, update:updateTab, ledger:ledgerTab, points:pointsTab})[t]().catch(e => v('<div class="card err">'+esc(e.message)+'</div>'));
 }
 $("nav").onclick = e => { const b = e.target.closest("[data-t]"); if (b) go(b.dataset.t); };
 
@@ -390,27 +405,32 @@ async function orders(more){
   const s = await F.getDocs(F.query(F.collection(db,"orders"), F.orderBy("createdAt","desc"), F.limit(LIM)));
   ORD = s.docs.map(d => ({id:d.id, ...d.data()})); drawOrders(FLT);
 }
+function ptsWarn(o){
+  let it = null;
+  for (const g in cat.games) cat.games[g].sections.forEach(sec => sec.items.forEach(i => { if (title(i) === o.pkg) it = i; }));
+  return it && it.pts !== o.pts ? `<b style="color:var(--bad)">⚠ المفروض ${it.pts || "غير محدد"}</b>` : "";
+}
 function drawOrders(f){
   FLT = f;
   v(`<select id="flt">${[["pending","طلبات جديدة (معلقة)"],["done","تم الشحن"],["rejected","مرفوضة"],["all","الكل"]].map(o => `<option value="${o[0]}" ${o[0]===f?"selected":""}>${o[1]}</option>`).join("")}</select><div style="height:10px"></div>` +
   (ORD.filter(o => f === "all" || o.status === f).map(o => `<div class="card"><b>${esc(o.game)} — ${esc(o.pkg)}</b> <span class="badge b-${o.status}">${ST[o.status]}</span>
   <div>السعر: ${fmt(o.price)}${o.code ? " − " + esc(o.code) + " (" + fmt(o.discount) + ")" : ""} = <b>${fmt(o.final)}</b></div>
-  <div>ID اللاعب: <b>${esc(o.playerId)}</b></div><div>حوّل من: ${esc(o.wallet)} • عملية: ${esc(o.tx)}</div>
+  <div>ID اللاعب: <b>${esc(o.playerId)}</b></div>${o.pts ? `<div>⭐ مدفوع بنقاط: <b>${o.pts}</b> نقطة ${ptsWarn(o)}</div>` : `<div>حوّل من: ${esc(o.wallet)} • عملية: ${esc(o.tx)}</div>`}
   <div class="note">${esc(o.name)} • ${esc(o.email)}</div><div class="note">${when(o.createdAt)} • الجهاز: ${esc(o.device)}</div>
-  <img class="shot" loading="lazy" src="${esc(o.shot)}" data-a="zoom" alt="صورة التحويل">
+  ${o.pts ? "" : `<img class="shot" loading="lazy" src="${esc(o.shot)}" data-a="zoom" alt="صورة التحويل">`}
   <div class="btns"><button class="mini good" data-a="st" data-id="${o.id}" data-v="done">✓ قبول (تم الشحن)</button><button class="mini warn" data-a="st" data-id="${o.id}" data-v="rejected">✕ رفض</button><button class="mini" data-a="st" data-id="${o.id}" data-v="pending">رجوع لمعلق</button></div></div>`).join("") || "<p>مفيش طلبات هنا.</p>") + '<div class="btns"><button class="mini" data-a="more">عرض المزيد</button><button class="mini" data-a="refresh">تحديث</button></div>');
 }
 // ---- الأسعار
 async function prices(keep){
   if (!keep) draft = structuredClone(cat);
-  const ph = {n:"الاسم/الكمية", u:"الوحدة", gift:"هدية", price:"السعر"};
+  const ph = {n:"الاسم/الكمية", u:"الوحدة", gift:"هدية", price:"السعر", pts:"سعره بالنقاط"};
   let h = `<div class="card"><label>رقم أورنج كاش</label><input id="payin" value="${esc(draft.pay)}"></div>`;
   for (const g in draft.games) {
     h += `<h2>${esc(draft.games[g].name)}</h2>`;
     draft.games[g].sections.forEach((s,si) => {
       h += `<div class="card"><b>${esc(s.title)}</b>`;
       s.items.forEach((it,ii) => {
-        h += `<div class="row2">` + ["n","u","gift","price"].map(k => `<input data-g="${g}" data-s="${si}" data-i="${ii}" data-k="${k}" value="${esc(it[k] ?? "")}" placeholder="${ph[k]}" ${k==="price"?'inputmode="numeric"':""}>`).join("") +
+        h += `<div class="row2">` + ["n","u","gift","price","pts"].map(k => `<input data-g="${g}" data-s="${si}" data-i="${ii}" data-k="${k}" value="${esc(it[k] ?? "")}" placeholder="${ph[k]}" ${k==="price"||k==="pts"?'inputmode="numeric"':""}>`).join("") +
           `<button class="mini warn" data-a="del" data-g="${g}" data-s="${si}" data-i="${ii}">حذف</button></div>`;
       });
       h += `<div class="btns"><button class="mini" data-a="add" data-g="${g}" data-s="${si}">+ إضافة باقة</button></div></div>`;
@@ -442,8 +462,9 @@ function drawUsers(){
       if (role === "owner" || x.role === "user") b += `<button class="mini warn" data-a="ban" data-id="${x.id}" data-v="${x.banned?0:1}">${x.banned?"فك الحظر":"حظر"}</button>`;
       if (role === "owner") b += `<button class="mini" data-a="mod" data-id="${x.id}" data-v="${x.role==="mod"?"user":"mod"}">${x.role==="mod"?"إزالة الإشراف":"ترقية لمشرف"}</button>`;
     }
+    if (MODE === "users" && role === "owner" && !isO) b += `<button class="mini" data-a="pts" data-id="${x.id}">تعديل النقاط</button>`;
     return `<div class="card"><b>${esc(x.name || "—")}</b> <span class="badge">${lbl}</span>${x.banned?' <span class="badge b-bad">محظور</span>':""}
-    <div class="note">${esc(x.email)}</div><div class="note">مرات الدخول: ${x.loginCount||0} • طلبات الشحن: ${x.orderCount||0} • آخر دخول: ${when(x.lastLogin)}</div>${b?`<div class="btns">${b}</div>`:""}</div>`;
+    <div class="note">${esc(x.email)}</div><div class="note">مرات الدخول: ${x.loginCount||0} • طلبات الشحن: ${x.orderCount||0} • المشاهدات: ${x.views||0} • اتكسب: ${x.earned||0} • الرصيد: ${x.points||0} • آخر دخول: ${when(x.lastLogin)}</div>${b?`<div class="btns">${b}</div>`:""}</div>`;
   }).join("");
 }
 
@@ -451,11 +472,12 @@ function drawUsers(){
 async function ledgerTab(){
   v("جاري التحميل…");
   const snap = await F.getDoc(F.doc(db,"users",me.uid));
+  const pc = ((await F.getDoc(F.doc(db,"config","points"))).data()) || {};
   const rows = ((snap.data() || {}).ledger || []).slice().sort((a, b) => b.at - a.at), tot = {};
   rows.forEach(r => { tot[r.cur] = (tot[r.cur] || 0) + (r.type === "in" ? 1 : -1) * r.amount; });
   const fm = n => (Math.round(n * 100) / 100).toLocaleString("en-US");
   v(`<div class="card"><b>الرصيد الحالي</b>${Object.keys(tot).map(c => `<div style="font-size:1.4rem;font-weight:800;color:var(--ok)">${fm(tot[c])} ${esc(c)}</div>`).join("") || "<p class='note'>مفيش حركات لسه.</p>"}
-  <p class="note">الأرقام دي بتسجلها إنت بإيدك من لوحة شبكة الإعلانات، الموقع مابيشوفش أرباحك الحقيقية.</p></div>
+  <p class="note">الأرقام دي بتسجلها إنت بإيدك من لوحة شبكة الإعلانات، الموقع مابيشوفش أرباحك الحقيقية.</p>${pc.dash ? `<a class="mini" target="_blank" rel="noopener" href="${esc(pc.dash)}">افتح لوحة شبكة الإعلانات (أرباحك الحقيقية)</a>` : ""}</div>
   <div class="card"><b>إضافة حركة</b>
   <label>النوع</label><select id="lt"><option value="in">دخل (أرباح إعلانات)</option><option value="out">سحب</option></select>
   <label>المبلغ</label><input id="la" inputmode="decimal" placeholder="مثال: 12.5">
@@ -465,6 +487,35 @@ async function ledgerTab(){
   rows.map(r => `<div class="card"><b style="color:${r.type === "in" ? "var(--ok)" : "var(--bad)"}">${r.type === "in" ? "+" : "−"} ${fm(r.amount)} ${esc(r.cur)}</b>
   <div class="note">${new Date(r.at).toLocaleString("ar-EG")} ${r.note ? "• " + esc(r.note) : ""}</div>
   <div class="btns"><button class="mini warn" data-a="delledger" data-id="${esc(r.id)}">حذف</button></div></div>`).join(""));
+}
+
+// ---- النقاط
+async function pointsTab(){
+  v("جاري التحميل…");
+  const pc = ((await F.getDoc(F.doc(db,"config","points"))).data()) || {};
+  const me0 = ((await F.getDoc(F.doc(db,"users",me.uid))).data()) || {};
+  const us = await F.getDocs(F.query(F.collection(db,"users"), F.limit(500)));
+  let V = 0, E = 0, Pn = 0; us.docs.forEach(d => { const x = d.data(); V += x.views || 0; E += x.earned || 0; Pn += x.points || 0; });
+  const rpv = me0.rpv || 0, cpp = me0.cpp || 0, f2 = n => (Math.round(n * 100) / 100).toLocaleString("en-US");
+  v(`<div class="card"><b>الرصيد التقديري</b>
+  <div>إجمالي المشاهدات: <b>${V}</b></div>
+  <div>أرباحك التقديرية: <b style="color:var(--ok)">${f2(V * rpv)} ج.م</b></div>
+  <div>نقاط اتكسبت: ${E} • نقاط لسه مع الناس: ${Pn}</div>
+  <div>تكلفة النقاط اللي اتكسبت: ${f2(E * cpp)} ج.م</div>
+  <div>الصافي التقديري لو الكل صرف نقاطه: <b>${f2(V * rpv - E * cpp)} ج.م</b></div>
+  <p class="note">ده تقدير = عدد المشاهدات × سعر المشاهدة اللي إنت كاتبه تحت. أرباحك الحقيقية بتشوفها في لوحة شبكة الإعلانات. والموقع بيعدّ المشاهدات من عنده، فممكن تختلف عن أرقام الشبكة.</p></div>
+  <div class="card"><b>إعدادات النقاط والمشاهدة</b>
+  <p class="note" style="color:var(--bad)">تنبيه مهم: شبكات الإعلانات (زي Adsterra وجوجل) بتمنع مكافأة الناس على مشاهدة أو الضغط على الإعلانات العادية، وحسابك ممكن يتقفل وتخسر أرباحك. استخدم بس رابط إعلان مكافئ (Rewarded) رسمي ومسموح من الشبكة.</p>
+  <label>تفعيل المشاهدة</label><select id="p_on"><option value="0" ${pc.on ? "" : "selected"}>مقفول</option><option value="1" ${pc.on ? "selected" : ""}>شغّال</option></select>
+  <label>رابط صفحة الإعلان المكافئ</label><input id="p_url" value="${esc(pc.adUrl || "")}" placeholder="https://...">
+  <label>نقاط المشاهدة الواحدة</label><input id="p_ppv" inputmode="numeric" value="${pc.ppv || 1}">
+  <label>أقصى عدد مشاهدات في كل فترة (في اليوم فترتين)</label><input id="p_cap" inputmode="numeric" value="${pc.cap || 10}">
+  <label>ثواني المشاهدة (من 20 لـ 120)</label><input id="p_secs" inputmode="numeric" value="${pc.secs || 20}">
+  <label>ربحك من المشاهدة الواحدة بالجنيه (من لوحة الشبكة)</label><input id="p_rpv" inputmode="decimal" value="${me0.rpv || 0}">
+  <label>تكلفة النقطة الواحدة عليك بالجنيه (مثلًا 100 جوهرة بـ65 جنيه = 0.65)</label><input id="p_cpp" inputmode="decimal" value="${me0.cpp || 0}">
+  <label>رابط لوحة شبكة الإعلانات بتاعتك (اختياري)</label><input id="p_dash" value="${esc(pc.dash || "")}" placeholder="https://...">
+  <div class="btns"><button class="mini good" data-a="savepoints">حفظ</button></div><p class="note" id="pmsg2"></p></div>
+  <div class="card"><b>طريقة الاستخدام</b><p class="note">حدد سعر كل باقة بالنقاط من تبويب "الأسعار" (خانة "سعره بالنقاط"). الباقة اللي سعرها 0 مش بتظهر للاستبدال. وأي حد يقدر تضيفله نقاط من تبويب "الإدارة".</p></div>`);
 }
 
 // ---- التحديث
@@ -515,13 +566,39 @@ const act = {
     alert("تم حفظ الاسم ✓");
   },
   publish: async () => {
-    await F.setDoc(F.doc(db,"config","app"), {version:Date.now(), by:me.name}, {merge:true});
+    await F.setDoc(F.doc(db,"config","app"), {version:Date.now(), ver:F.increment(1), by:me.name}, {merge:true});
     $("pmsg").textContent = "تم نشر التحديث ✓ هيظهر الشريط لكل اللي فاتح الموقع دلوقتي.";
   },
   selfupd: () => forceReload(),
   more:() => orders(true), refresh:() => orders(),
   zoom:(d,b) => b.classList.toggle("big"),
-  st: async d => { await F.updateDoc(F.doc(db,"orders",d.id), {status:d.v, handledBy:me.name}); ORD.find(o => o.id === d.id).status = d.v; drawOrders($("flt").value); },
+  st: async d => {
+    const o = ORD.find(x => x.id === d.id);
+    if (o.pts) {
+      if (role !== "owner") return alert("طلبات النقاط يتحكم فيها الأدمن بس.");
+      if (o.status === "rejected") return alert("الطلب ده مرفوض ونقاطه اترجعت. خلي العميل يعمل طلب جديد.");
+      if (d.v === "rejected") await F.updateDoc(F.doc(db,"users",o.uid), {points:F.increment(o.pts)});
+    }
+    await F.updateDoc(F.doc(db,"orders",d.id), {status:d.v, handledBy:me.name}); o.status = d.v; drawOrders($("flt").value);
+  },
+  pts: async d => {
+    const n = parseInt(prompt("اكتب عدد النقاط (موجب للإضافة وسالب للخصم):"), 10); if (!n) return;
+    const x = USR.find(u => u.id === d.id);
+    if ((x.points || 0) + n < 0) return alert("الرصيد مايبقاش بالسالب.");
+    await F.updateDoc(F.doc(db,"users",d.id), {points:F.increment(n)}); x.points = (x.points || 0) + n; drawUsers();
+  },
+  savepoints: async () => {
+    const ppv = parseInt($("p_ppv").value, 10), cap = parseInt($("p_cap").value, 10), secs = parseInt($("p_secs").value, 10);
+    const url = $("p_url").value.trim(), dash = $("p_dash").value.trim(), on = $("p_on").value === "1";
+    if (!(ppv >= 1 && ppv <= 100) || !(cap >= 1 && cap <= 100) || !(secs >= 20 && secs <= 120)) return alert("راجع الأرقام: النقاط 1-100، المحاولات 1-100، الثواني 20-120.");
+    if ((url && !url.startsWith("https://")) || (dash && !dash.startsWith("https://"))) return alert("الروابط لازم تبدأ بـ https://");
+    if (on && !url) return alert("حط رابط الإعلان قبل ما تشغّل الخدمة.");
+    const rpv = parseFloat($("p_rpv").value) || 0, cpp = parseFloat($("p_cpp").value) || 0;
+    if (rpv < 0 || cpp < 0) return alert("الأرقام لازم تكون موجبة.");
+    await F.setDoc(F.doc(db,"config","points"), {on, adUrl:url, ppv, cap, secs, dash}, {merge:true});
+    await F.updateDoc(F.doc(db,"users",me.uid), {rpv, cpp});
+    $("pmsg2").textContent = "تم الحفظ ✓";
+  },
   del:d => { draft.games[d.g].sections[d.s].items.splice(d.i,1); prices(true); },
   add:d => { draft.games[d.g].sections[d.s].items.push({n:"",u:"",price:0}); prices(true); },
   save: async () => { await F.setDoc(F.doc(db,"config","catalog"), {games:draft.games, pay:draft.pay}, {merge:true}); cat = structuredClone(draft); $("smsg").textContent = "تم الحفظ ✓"; },
@@ -545,15 +622,15 @@ $("view").onclick = async e => {
 $("view").onchange = e => { if (e.target.id === "flt") drawOrders(e.target.value); };
 $("view").oninput = e => {
   const t = e.target;
-  if (t.dataset.k) { const it = draft.games[t.dataset.g].sections[t.dataset.s].items[t.dataset.i]; it[t.dataset.k] = t.dataset.k === "price" ? (+t.value || 0) : t.value; }
+  if (t.dataset.k) { const it = draft.games[t.dataset.g].sections[t.dataset.s].items[t.dataset.i]; it[t.dataset.k] = (t.dataset.k === "price" || t.dataset.k === "pts") ? (+t.value || 0) : t.value; }
   else if (t.id === "payin") draft.pay = t.value;
   else if (t.id === "q") drawUsers();
 };
 
 
 gate((u,p,r) => {
-  U = u; me = {uid:u.uid, name:u.displayName || u.email}; role = r;
-  $("who").textContent = me.name + (r === "owner" ? " (أدمن)" : r === "mod" ? " (مشرف)" : "");
+  U = u; P = p; me = {uid:u.uid, name:u.displayName || u.email}; role = r; showWho(); loadPoints();
+  
   if (r !== "user") $("adm").hidden = false;
   watchApp();
   let old = null; try { old = localStorage.getItem("cat"); } catch(e){}
@@ -615,6 +692,7 @@ let appVer = null, appWatching = false;
 function watchApp(){
   if (appWatching) return; appWatching = true;
   F.onSnapshot(F.doc(db, "config", "app"), s => {
+    $("ver").textContent = "الإصدار 1." + ((s.exists() && s.data().ver) || 0);
     const v = s.exists() ? s.data().version : 0;
     if (appVer === null) { appVer = v; return; }
     if (v !== appVer) showUpd();
@@ -626,6 +704,69 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) chec
 addEventListener("focus", checkUpdate);
 addEventListener("online", checkUpdate);
 
+
+// ===== النقاط: مشاهدة وكسب + استبدال =====
+function showWho(){ $("who").textContent = me.name + (role === "owner" ? " (أدمن)" : role === "mod" ? " (مشرف)" : "") + " • نقاطك: " + (P.points || 0); }
+async function loadPoints(){ try { const s = await F.getDoc(F.doc(db,"config","points")); PC = s.exists() ? s.data() : {on:false}; } catch(e){} }
+const winId = () => { const t = Date.now(), d = Math.floor(t / 86400000), m = t % 86400000; return m < 36000000 ? d * 2 : m < 82800000 ? d * 2 + 1 : d * 2 + 2; };
+let watching = false, wentAway = false;
+document.addEventListener("visibilitychange", () => { if (watching && document.hidden) wentAway = true; });
+function earnInfo(){
+  const used = P.earnW === winId() ? (P.earnN || 0) : 0, cap = PC.cap || 0;
+  $("einfo").textContent = "رصيدك: " + (P.points || 0) + " نقطة • كل مشاهدة = " + (PC.ppv || 1) + " نقطة • المتبقي في الفترة الحالية: " + Math.max(cap - used, 0) + " من " + cap + ". الفترتين في اليوم: من 1 صباحًا لـ 12 ظهرًا، ومن 12 ظهرًا لـ 1 صباحًا (بتوقيت القاهرة الشتوي).";
+}
+$("earnbtn").onclick = async () => {
+  await loadPoints(); $("emsg").textContent = ""; $("eclaim").hidden = true;
+  const w = $("ewatch"); w.hidden = false; w.disabled = false; w.textContent = "ابدأ المشاهدة"; earnInfo(); $("earnm").hidden = false;
+};
+$("eclose").onclick = () => { $("earnm").hidden = true; watching = false; };
+$("ewatch").onclick = () => {
+  const m = $("emsg");
+  if (!PC.on || !PC.adUrl) return m.textContent = "الخدمة لسه ماتفعّلتش، ارجع بعدين.";
+  const used = P.earnW === winId() ? (P.earnN || 0) : 0;
+  if (used >= PC.cap) return m.textContent = "خلصت محاولات الفترة دي، ارجع مع بداية الفترة اللي بعدها.";
+  watching = true; wentAway = false; let left = PC.secs || 20;
+  window.open(PC.adUrl, "_blank", "noopener");
+  const b = $("ewatch"); b.disabled = true; m.textContent = "";
+  const iv = setInterval(() => {
+    b.textContent = "استنى " + left + " ثانية…";
+    if (left-- <= 0) {
+      clearInterval(iv); watching = false;
+      if (wentAway) { b.hidden = true; $("eclaim").hidden = false; m.textContent = "تمام، استلم نقاطك."; }
+      else { b.disabled = false; b.textContent = "ابدأ المشاهدة"; m.textContent = "لازم تشوف الإعلان في التاب اللي اتفتح قبل ما تاخد النقاط."; }
+    }
+  }, 1000);
+};
+$("eclaim").onclick = async () => {
+  const m = $("emsg"), c = $("eclaim"); c.disabled = true;
+  const w = winId(), used = P.earnW === w ? (P.earnN || 0) : 0;
+  try {
+    await F.updateDoc(F.doc(db,"users",U.uid), {points:F.increment(PC.ppv), earnW:w, earnN:used + 1, lastEarn:F.serverTimestamp(), views:F.increment(1), earned:F.increment(PC.ppv)});
+    P.points = (P.points || 0) + PC.ppv; P.earnW = w; P.earnN = used + 1; P.views = (P.views || 0) + 1; P.earned = (P.earned || 0) + PC.ppv; showWho(); earnInfo();
+    m.textContent = "تم إضافة " + PC.ppv + " نقطة لرصيدك ✓"; c.hidden = true;
+    const b = $("ewatch"); b.hidden = false; b.disabled = false; b.textContent = "مشاهدة تانية";
+  } catch(e){ m.textContent = "ماقدرناش نضيف النقاط. غالبًا لازم تستنى شوية بين كل مشاهدة والتانية، أو الفترة خلصت. جرّب بعد دقيقة."; }
+  c.disabled = false;
+};
+$("redeem").onclick = async () => {
+  const err = $("err"); err.className = "err";
+  const pid = $("pid").value.replace(/\D/g, "");
+  if (!chosen || !(chosen.pts > 0)) return;
+  if (pid.length < 6) return err.textContent = "اكتب ID اللاعب بشكل صحيح.";
+  if ((P.points || 0) < chosen.pts) return err.textContent = "رصيد نقاطك مش كفاية (محتاج " + chosen.pts + " نقطة).";
+  if (!confirm("هيتخصم " + chosen.pts + " نقطة من رصيدك. تأكيد؟")) return;
+  const btn = $("redeem"); btn.disabled = true; err.textContent = "جاري الإرسال…";
+  try {
+    const b = F.writeBatch(db);
+    b.set(F.doc(F.collection(db,"orders")), {uid:U.uid, name:U.displayName || "", email:U.email || "", game:cat.games[game].name, pkg:title(chosen), gift:chosen.gift || "",
+      price:chosen.price, code:"", discount:0, final:0, pts:chosen.pts, playerId:pid, wallet:"", tx:"", device:device(), shot:"", status:"pending", createdAt:F.serverTimestamp()});
+    b.update(F.doc(db,"users",U.uid), {points:F.increment(-chosen.pts)});
+    await b.commit();
+    P.points = (P.points || 0) - chosen.pts; showWho();
+    err.className = "err ok"; err.textContent = "تم إرسال طلب الاستبدال ✓ هيتراجع وتتشحن.";
+  } catch(e){ err.textContent = "حصل خطأ: " + e.message; }
+  btn.disabled = false;
+};
 </script>
 </body>
 </html>
