@@ -1,0 +1,44 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function uref() { return /databases/$(db)/documents/users/$(request.auth.uid); }
+    function isOwner() { return signedIn() && request.auth.token.email_verified == true && request.auth.token.email == 'freefier1200009557@gmail.com'; }
+    function isMod() { return signedIn() && exists(uref()) && get(uref()).data.role == 'mod' && get(uref()).data.banned == false; }
+    function isStaff() { return isOwner() || isMod(); }
+    function notBanned() { return signedIn() && exists(uref()) && get(uref()).data.banned == false; }
+
+    match /config/{d} { allow read: if signedIn(); allow write: if isOwner(); }
+    match /codes/{c} { allow get: if signedIn(); allow list, write: if isOwner(); }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == 'user' && request.resource.data.banned == false
+        && request.resource.data.loginCount == 1 && request.resource.data.orderCount == 0;
+      allow update: if isOwner()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastLogin','loginCount','name','email','photo','orderCount'])
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['orderCount'])
+                || request.resource.data.orderCount == resource.data.orderCount + 1))
+        || (isMod() && resource.data.role == 'user' && resource.data.email != 'freefier1200009557@gmail.com'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banned']));
+    }
+    match /ledger/{id} { allow read, write: if isOwner(); }
+
+    match /orders/{id} {
+      allow create: if notBanned() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending' && request.resource.data.shot.size() < 900000;
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isStaff());
+      allow update: if isStaff();
+      allow delete: if isOwner();
+    }
+    match /reports/{id} {
+      allow create: if notBanned() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'open' && request.resource.data.get('shot','').size() < 900000;
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isStaff());
+      allow update: if isStaff();
+      allow delete: if isOwner();
+    }
+  }
+}

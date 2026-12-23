@@ -91,6 +91,8 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:var(--ac);box-
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #updbar{position:fixed;top:0;left:0;right:0;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;padding-top:calc(10px + env(safe-area-inset-top,0px));background:linear-gradient(135deg,#19c37d,#0fa968);color:#fff;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 #upd{border:0;border-radius:10px;padding:8px 16px;background:#fff;color:#0a6b43;font:inherit;font-weight:800;cursor:pointer}
+h1.brand{display:inline-flex;align-items:center;justify-content:center;gap:12px;font-size:2.4rem;font-weight:800;letter-spacing:.5px;color:#ffc4c4;text-shadow:0 0 16px rgba(255,120,120,.6),0 0 38px rgba(255,90,90,.3),0 2px 0 rgba(110,20,20,.7)}
+h1.brand::before,h1.brand::after{content:"\2726";font-size:1rem;color:#ffd6d6;text-shadow:0 0 12px rgba(255,130,130,.9)}
 </style>
 <script>
 addEventListener("error", function(e){ var b = document.getElementById("bmsg");
@@ -99,9 +101,9 @@ addEventListener("error", function(e){ var b = document.getElementById("bmsg");
 </head>
 <body data-game="ff">
 <div id="updbar" hidden><span>في تحديث جديد للتطبيق</span><button id="upd" type="button">تحديث الآن</button></div>
-<section id="boot" class="login"><h1>سـامـي سـتـور</h1><p class="sub" id="bmsg">جاري التحميل…</p></section>
+<section id="boot" class="login"><h1 class="brand">سـامـي سـتـور</h1><p class="sub" id="bmsg">جاري التحميل…</p></section>
 <section id="login" class="login" hidden>
-  <h1>سـامـي سـتـور</h1><p class="sub">سجّل الدخول عشان تكمل</p>
+  <h1 class="brand">سـامـي سـتـور</h1><p class="sub">سجّل الدخول عشان تكمل</p>
   <button class="go gg" id="gbtn">الدخول بحساب جوجل</button>
   <button class="go fb" id="fbtn">الدخول بحساب فيسبوك</button>
   <p class="err" id="lmsg"></p>
@@ -116,7 +118,7 @@ addEventListener("error", function(e){ var b = document.getElementById("bmsg");
   <button class="mini" id="out">خروج</button></span></header>
 <div id="shop">
 <main>
-<h1>سـامـي سـتـور</h1>
+<h1 class="brand">سـامـي سـتـور</h1>
 <p class="sub">اختار الباقة، حوّل بأورنج كاش، وارفع صورة التحويل.</p>
 <div class="tabs">
   <button class="tab" data-g="ff" aria-selected="true">فري فاير</button>
@@ -370,13 +372,13 @@ $("rsend").onclick = async () => {
 };
 
 let role, me, tab = "orders", ORD = [], USR = [], MODE = "users", draft;
-const T = [["orders","الطلبات",0],["prices","الأسعار",1],["codes","الأكواد",1],["users","الإدارة",0],["roles","الحظر والمشرفين",0],["reports","البلاغات",0],["update","التحديث",1]];
+const T = [["orders","الطلبات",0],["prices","الأسعار",1],["codes","الأكواد",1],["users","الإدارة",0],["roles","الحظر والمشرفين",0],["reports","البلاغات",0],["update","التحديث",1],["ledger","الأرباح والسحب",1]];
 const v = h => $("view").innerHTML = h;
 const ST = {pending:"معلق", done:"تم الشحن", rejected:"مرفوض", open:"جديد", answered:"تم الرد", closed:"مغلق"};
 function go(t){
   tab = t;
   $("nav").innerHTML = T.filter(x => !x[2] || role === "owner").map(x => `<button data-t="${x[0]}" class="${x[0]===t?"on":""}">${x[1]}</button>`).join("");
-  ({orders, prices:() => prices(), codes, users:() => users("users"), roles:() => users("roles"), reports, update:updateTab})[t]().catch(e => v('<div class="card err">'+esc(e.message)+'</div>'));
+  ({orders, prices:() => prices(), codes, users:() => users("users"), roles:() => users("roles"), reports, update:updateTab, ledger:ledgerTab})[t]().catch(e => v('<div class="card err">'+esc(e.message)+'</div>'));
 }
 $("nav").onclick = e => { const b = e.target.closest("[data-t]"); if (b) go(b.dataset.t); };
 
@@ -445,6 +447,26 @@ function drawUsers(){
   }).join("");
 }
 
+// ---- الأرباح والسحب (دفتر يدوي: بتسجّل فيه اللي نزل في حسابك على شبكة الإعلانات واللي سحبته)
+async function ledgerTab(){
+  v("جاري التحميل…");
+  const s = await F.getDocs(F.query(F.collection(db,"ledger"), F.orderBy("at","desc"), F.limit(200)));
+  const rows = s.docs.map(d => ({id:d.id, ...d.data()})), tot = {};
+  rows.forEach(r => { tot[r.cur] = (tot[r.cur] || 0) + (r.type === "in" ? 1 : -1) * r.amount; });
+  const fm = n => (Math.round(n * 100) / 100).toLocaleString("en-US");
+  v(`<div class="card"><b>الرصيد الحالي</b>${Object.keys(tot).map(c => `<div style="font-size:1.4rem;font-weight:800;color:var(--ok)">${fm(tot[c])} ${esc(c)}</div>`).join("") || "<p class='note'>مفيش حركات لسه.</p>"}
+  <p class="note">الأرقام دي بتسجلها إنت بإيدك من لوحة شبكة الإعلانات، الموقع مابيشوفش أرباحك الحقيقية.</p></div>
+  <div class="card"><b>إضافة حركة</b>
+  <label>النوع</label><select id="lt"><option value="in">دخل (أرباح إعلانات)</option><option value="out">سحب</option></select>
+  <label>المبلغ</label><input id="la" inputmode="decimal" placeholder="مثال: 12.5">
+  <label>العملة</label><input id="lc" value="USD">
+  <label>ملاحظة (اختياري)</label><input id="ln" placeholder="مثال: سحب USDT على Bybit">
+  <div class="btns"><button class="mini good" data-a="addledger">حفظ الحركة</button></div></div>` +
+  rows.map(r => `<div class="card"><b style="color:${r.type === "in" ? "var(--ok)" : "var(--bad)"}">${r.type === "in" ? "+" : "−"} ${fm(r.amount)} ${esc(r.cur)}</b>
+  <div class="note">${when(r.at)} ${r.note ? "• " + esc(r.note) : ""}</div>
+  <div class="btns"><button class="mini warn" data-a="delledger" data-id="${r.id}">حذف</button></div></div>`).join(""));
+}
+
 // ---- التحديث
 async function updateTab(){
   v(`<div class="card"><b>اسم الموقع</b>
@@ -473,6 +495,13 @@ async function sendReply(id, text){
   await F.updateDoc(F.doc(db,"reports",id), {replies:F.arrayUnion({by:me.name, text:text.trim(), at:Date.now()}), status:"answered"}); reports();
 }
 const act = {
+  addledger: async () => {
+    const a = parseFloat($("la").value), c = $("lc").value.trim().toUpperCase();
+    if (!(a > 0) || !c) return alert("اكتب المبلغ والعملة.");
+    await F.addDoc(F.collection(db,"ledger"), {type:$("lt").value, amount:a, cur:c, note:$("ln").value.trim(), at:F.serverTimestamp()});
+    ledgerTab();
+  },
+  delledger: async d => { if (confirm("حذف الحركة؟")) { await F.deleteDoc(F.doc(db,"ledger",d.id)); ledgerTab(); } },
   savebrand: async () => {
     const n = $("brand").value.trim(); if (!n) return alert("اكتب الاسم.");
     await F.setDoc(F.doc(db,"config","catalog"), {brand:n}, {merge:true}); cat.brand = n; applyBrand();
