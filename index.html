@@ -95,6 +95,21 @@ h1.brand{display:inline-flex;align-items:center;justify-content:center;gap:12px;
 h1.brand::before,h1.brand::after{content:"\2726";font-size:1rem;color:#ffd6d6;text-shadow:0 0 12px rgba(255,130,130,.9)}
 #redeem{height:54px;border:0;border-radius:14px;padding:0 14px;background:linear-gradient(135deg,#f2b01e,#d99a0b);color:#1a1200;font:inherit;font-weight:800;cursor:pointer}
 .pkg .pt{color:#ffd35c;font-size:.82rem;margin-top:2px}
+button,.pkg,.tab,a.mini{touch-action:manipulation}
+.mini{transition:transform .12s,box-shadow .2s,background .2s,border-color .2s}
+.mini:active{transform:scale(.93)}
+.mini.good{box-shadow:0 0 0 1px rgba(25,195,125,.25) inset}
+.go{position:relative;overflow:hidden;transition:transform .12s,filter .2s}
+.go:active{transform:scale(.96);filter:brightness(1.1)}
+.go::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 30%,rgba(255,255,255,.28) 50%,transparent 70%);transform:translateX(-120%);animation:shine 3.4s infinite;pointer-events:none}
+.go:disabled::after{display:none}
+@keyframes shine{to{transform:translateX(120%)}}
+.trust{display:flex;gap:6px;margin:14px 0 4px}
+.trust span{flex:1 1 0;text-align:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:30px;padding:7px 4px;font-size:.7rem;color:#d7dce8}
+.sk{height:110px;border-radius:14px;margin-bottom:10px;background:linear-gradient(90deg,var(--card) 25%,var(--card2) 50%,var(--card) 75%);background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+#evbox:empty{display:none}
+#evbox{margin:10px 0}
 </style>
 <script>
 addEventListener("error", function(e){ var b = document.getElementById("bmsg");
@@ -114,6 +129,7 @@ addEventListener("error", function(e){ var b = document.getElementById("bmsg");
 <div id="app" hidden>
 <header class="top"><span id="who"></span><span class="hb">
   <button class="mini good" id="refreshbtn" type="button">تحديث</button>
+  <button class="mini" id="snd" type="button" aria-label="الصوت">🔊</button>
   <button class="mini" id="earnbtn" type="button" style="border-color:#f2b01e;color:#f2b01e">مشاهدة وكسب النقاط</button>
   <button class="mini good" id="inst" hidden>تثبيت التطبيق</button>
   <button class="mini warn" id="rbtn">إبلاغ</button>
@@ -127,7 +143,8 @@ addEventListener("error", function(e){ var b = document.getElementById("bmsg");
   <button class="tab" data-g="ff" aria-selected="true">فري فاير</button>
   <button class="tab" data-g="pubg" aria-selected="false">ببجي موبايل</button>
 </div>
-<div id="list"></div>
+<div class="trust"><span>🎁 اكسب نقاط واستبدلها</span><span>💳 الدفع بأورنج كاش</span><span>🛟 بلّغ عن أي مشكلة</span></div>
+<div id="list"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
 
 <h2>بيانات اللاعب</h2>
 <div class="box">
@@ -166,6 +183,7 @@ addEventListener("error", function(e){ var b = document.getElementById("bmsg");
 <div id="earnm" class="modal" hidden><div class="sheet">
   <h2>مشاهدة وكسب النقاط</h2>
   <p class="note" id="einfo"></p>
+  <div id="evbox"></div>
   <button class="go" id="ewatch" type="button">ابدأ المشاهدة</button>
   <button class="go" id="eclaim" type="button" hidden>استلم النقاط</button>
   <p class="note" id="emsg"></p>
@@ -351,7 +369,7 @@ $("send").onclick = async () => {
   if (wallet.length < 10) return err.textContent = "اكتب رقم المحفظة اللي حولت منها.";
   if (tx.length < 4) return err.textContent = "اكتب رقم العملية.";
   if (!file) return err.textContent = "ارفع صورة التحويل.";
-  btn.disabled = true; err.textContent = "جاري الإرسال…";
+  btn.disabled = true; btn.textContent = "جاري الإرسال…"; err.textContent = "جاري الإرسال…";
   try {
     const shot = await compress(file), b = F.writeBatch(db);
     b.set(F.doc(F.collection(db,"orders")), {
@@ -360,10 +378,10 @@ $("send").onclick = async () => {
       status:"pending", createdAt:F.serverTimestamp()});
     b.update(F.doc(db,"users",U.uid), {orderCount:F.increment(1)});
     await b.commit();
-    err.className = "err ok"; err.textContent = "تم إرسال طلبك ✓ هيتراجع التحويل ويتم الشحن.";
+    err.className = "err ok"; err.textContent = "تم إرسال طلبك ✓ هيتراجع التحويل ويتم الشحن."; sfx("ok");
     ["pid","tx","wallet","shot"].forEach(i => $(i).value = "");
-  } catch(e){ err.textContent = "حصل خطأ: " + e.message; }
-  btn.disabled = false;
+  } catch(e){ err.textContent = "حصل خطأ: " + e.message; sfx("err"); }
+  btn.disabled = false; btn.textContent = "إرسال الطلب";
 };
 async function myReports(){
   const s = await F.getDocs(F.query(F.collection(db,"reports"), F.where("uid","==",U.uid)));
@@ -505,9 +523,9 @@ async function pointsTab(){
   <div>الصافي التقديري لو الكل صرف نقاطه: <b>${f2(V * rpv - E * cpp)} ج.م</b></div>
   <p class="note">ده تقدير = عدد المشاهدات × سعر المشاهدة اللي إنت كاتبه تحت. أرباحك الحقيقية بتشوفها في لوحة شبكة الإعلانات. والموقع بيعدّ المشاهدات من عنده، فممكن تختلف عن أرقام الشبكة.</p></div>
   <div class="card"><b>إعدادات النقاط والمشاهدة</b>
-  <p class="note" style="color:var(--bad)">تنبيه مهم: شبكات الإعلانات (زي Adsterra وجوجل) بتمنع مكافأة الناس على مشاهدة أو الضغط على الإعلانات العادية، وحسابك ممكن يتقفل وتخسر أرباحك. استخدم بس رابط إعلان مكافئ (Rewarded) رسمي ومسموح من الشبكة.</p>
+  <p class="note">الفيديو ده إعلان لمتجرك إنت. ارفع ملف فيديو على GitHub (مثلًا ad.mp4 وأقل من 25 ميجا) واكتب اسمه، أو الصق رابط تيك توك كامل فيه /video/رقم، أو رابط يوتيوب. ملف mp4 بيتأكد إن الشخص شاف الفيديو للآخر، أما تيك توك ويوتيوب فبيستنى عدد الثواني بس. النقاط اللي بتدفعها بتتحول لجواهر حقيقية عليك، فخلّي أسعارها عالية.</p>
   <label>تفعيل المشاهدة</label><select id="p_on"><option value="0" ${pc.on ? "" : "selected"}>مقفول</option><option value="1" ${pc.on ? "selected" : ""}>شغّال</option></select>
-  <label>رابط صفحة الإعلان المكافئ</label><input id="p_url" value="${esc(pc.adUrl || "")}" placeholder="https://...">
+  <label>الفيديو (ad.mp4 أو رابط تيك توك أو يوتيوب)</label><input id="p_url" value="${esc(pc.adUrl || "")}" placeholder="https://...">
   <label>نقاط المشاهدة الواحدة</label><input id="p_ppv" inputmode="numeric" value="${pc.ppv || 1}">
   <label>أقصى عدد مشاهدات في كل فترة (في اليوم فترتين)</label><input id="p_cap" inputmode="numeric" value="${pc.cap || 10}">
   <label>ثواني المشاهدة (من 20 لـ 120)</label><input id="p_secs" inputmode="numeric" value="${pc.secs || 20}">
@@ -591,8 +609,9 @@ const act = {
     const ppv = parseInt($("p_ppv").value, 10), cap = parseInt($("p_cap").value, 10), secs = parseInt($("p_secs").value, 10);
     const url = $("p_url").value.trim(), dash = $("p_dash").value.trim(), on = $("p_on").value === "1";
     if (!(ppv >= 1 && ppv <= 100) || !(cap >= 1 && cap <= 100) || !(secs >= 20 && secs <= 120)) return alert("راجع الأرقام: النقاط 1-100، المحاولات 1-100، الثواني 20-120.");
-    if ((url && !url.startsWith("https://")) || (dash && !dash.startsWith("https://"))) return alert("الروابط لازم تبدأ بـ https://");
-    if (on && !url) return alert("حط رابط الإعلان قبل ما تشغّل الخدمة.");
+    if (url && !url.startsWith("https://") && !/^[\w\-./]+\.(mp4|webm)$/i.test(url)) return alert("اكتب رابط https أو اسم ملف mp4 مثل ad.mp4");
+    if (dash && !dash.startsWith("https://")) return alert("رابط اللوحة لازم يبدأ بـ https://");
+    if (on && !url) return alert("حط الفيديو قبل ما تشغّل الخدمة.");
     const rpv = parseFloat($("p_rpv").value) || 0, cpp = parseFloat($("p_cpp").value) || 0;
     if (rpv < 0 || cpp < 0) return alert("الأرقام لازم تكون موجبة.");
     await F.setDoc(F.doc(db,"config","points"), {on, adUrl:url, ppv, cap, secs, dash}, {merge:true});
@@ -719,23 +738,39 @@ $("earnbtn").onclick = async () => {
   await loadPoints(); $("emsg").textContent = ""; $("eclaim").hidden = true;
   const w = $("ewatch"); w.hidden = false; w.disabled = false; w.textContent = "ابدأ المشاهدة"; earnInfo(); $("earnm").hidden = false;
 };
-$("eclose").onclick = () => { $("earnm").hidden = true; watching = false; };
+$("eclose").onclick = () => { $("earnm").hidden = true; $("evbox").textContent = ""; };
+function adEmbed(u){
+  let m;
+  if ((m = u.match(/tiktok\.com\/.*video\/(\d+)/))) return {t:"frame", src:"https://www.tiktok.com/embed/v2/" + m[1]};
+  if ((m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{11})/))) return {t:"frame", src:"https://www.youtube.com/embed/" + m[1] + "?autoplay=1&playsinline=1&rel=0"};
+  return {t:"video", src:u};
+}
 $("ewatch").onclick = () => {
   const m = $("emsg");
   if (!PC.on || !PC.adUrl) return m.textContent = "الخدمة لسه ماتفعّلتش، ارجع بعدين.";
   const used = P.earnW === winId() ? (P.earnN || 0) : 0;
   if (used >= PC.cap) return m.textContent = "خلصت محاولات الفترة دي، ارجع مع بداية الفترة اللي بعدها.";
-  watching = true; wentAway = false; let left = PC.secs || 20;
-  window.open(PC.adUrl, "_blank", "noopener");
-  const b = $("ewatch"); b.disabled = true; m.textContent = "";
-  const iv = setInterval(() => {
-    b.textContent = "استنى " + left + " ثانية…";
-    if (left-- <= 0) {
-      clearInterval(iv); watching = false;
-      if (wentAway) { b.hidden = true; $("eclaim").hidden = false; m.textContent = "تمام، استلم نقاطك."; }
-      else { b.disabled = false; b.textContent = "ابدأ المشاهدة"; m.textContent = "لازم تشوف الإعلان في التاب اللي اتفتح قبل ما تاخد النقاط."; }
-    }
-  }, 1000);
+  const box = $("evbox"), a = adEmbed(PC.adUrl), b = $("ewatch");
+  b.disabled = true; m.textContent = ""; box.textContent = "";
+  const done = () => { b.hidden = true; $("eclaim").hidden = false; m.textContent = "تمام، استلم نقاطك."; sfx("ok"); };
+  if (a.t === "video") {
+    const vd = document.createElement("video");
+    vd.src = a.src; vd.playsInline = true; vd.autoplay = true; vd.style.cssText = "width:100%;border-radius:12px;background:#000";
+    let watched = 0, last = 0; b.textContent = "شوف الفيديو للآخر…";
+    vd.ontimeupdate = () => { const d = vd.currentTime - last; if (d > 0 && d < 1.5) watched += d; last = vd.currentTime; };
+    vd.onended = () => {
+      if (watched >= Math.max(Math.min(vd.duration * 0.8, vd.duration - 2), 1)) done();
+      else { b.disabled = false; b.textContent = "ابدأ المشاهدة"; m.textContent = "لازم تشوف الفيديو للآخر من غير تخطي."; }
+    };
+    vd.onerror = () => { b.disabled = false; b.textContent = "ابدأ المشاهدة"; m.textContent = "الفيديو مش شغّال دلوقتي، جرّب بعد شوية."; };
+    box.appendChild(vd); vd.play().catch(() => {});
+  } else {
+    const f = document.createElement("iframe");
+    f.src = a.src; f.allow = "autoplay; encrypted-media; fullscreen"; f.style.cssText = "width:100%;height:420px;border:0;border-radius:12px;background:#000";
+    box.appendChild(f);
+    let left = PC.secs || 20;
+    const iv = setInterval(() => { b.textContent = "استنى " + left + " ثانية…"; if (left-- <= 0) { clearInterval(iv); done(); } }, 1000);
+  }
 };
 $("eclaim").onclick = async () => {
   const m = $("emsg"), c = $("eclaim"); c.disabled = true;
@@ -743,7 +778,7 @@ $("eclaim").onclick = async () => {
   try {
     await F.updateDoc(F.doc(db,"users",U.uid), {points:F.increment(PC.ppv), earnW:w, earnN:used + 1, lastEarn:F.serverTimestamp(), views:F.increment(1), earned:F.increment(PC.ppv)});
     P.points = (P.points || 0) + PC.ppv; P.earnW = w; P.earnN = used + 1; P.views = (P.views || 0) + 1; P.earned = (P.earned || 0) + PC.ppv; showWho(); earnInfo();
-    m.textContent = "تم إضافة " + PC.ppv + " نقطة لرصيدك ✓"; c.hidden = true;
+    m.textContent = "تم إضافة " + PC.ppv + " نقطة لرصيدك ✓"; c.hidden = true; $("evbox").textContent = ""; sfx("ok");
     const b = $("ewatch"); b.hidden = false; b.disabled = false; b.textContent = "مشاهدة تانية";
   } catch(e){ m.textContent = "ماقدرناش نضيف النقاط. غالبًا لازم تستنى شوية بين كل مشاهدة والتانية، أو الفترة خلصت. جرّب بعد دقيقة."; }
   c.disabled = false;
@@ -763,10 +798,34 @@ $("redeem").onclick = async () => {
     b.update(F.doc(db,"users",U.uid), {points:F.increment(-chosen.pts)});
     await b.commit();
     P.points = (P.points || 0) - chosen.pts; showWho();
-    err.className = "err ok"; err.textContent = "تم إرسال طلب الاستبدال ✓ هيتراجع وتتشحن.";
+    err.className = "err ok"; err.textContent = "تم إرسال طلب الاستبدال ✓ هيتراجع وتتشحن."; sfx("ok");
   } catch(e){ err.textContent = "حصل خطأ: " + e.message; }
   btn.disabled = false;
 };
+
+// ===== صوت الضغط =====
+let AC = null, MUTED = false;
+try { MUTED = localStorage.getItem("mute") === "1"; } catch(e){}
+function sfx(kind){
+  if (MUTED) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === "suspended") AC.resume();
+    const t = AC.currentTime;
+    const tone = (f, st, d, vol) => {
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = "sine"; o.frequency.setValueAtTime(f, t + st);
+      g.gain.setValueAtTime(0.0001, t + st); g.gain.exponentialRampToValueAtTime(vol, t + st + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + st + d);
+      o.connect(g); g.connect(AC.destination); o.start(t + st); o.stop(t + st + d + 0.02);
+    };
+    if (kind === "ok") { tone(660, 0, .12, .18); tone(880, .09, .12, .18); tone(1320, .18, .24, .16); }
+    else if (kind === "err") tone(220, 0, .2, .2);
+    else { tone(1400, 0, .045, .12); tone(900, .012, .06, .08); }
+  } catch(e){}
+}
+document.addEventListener("pointerdown", e => { if (e.target.closest("button, .pkg, .tab, a.mini")) sfx("tap"); }, true);
+$("snd").textContent = MUTED ? "🔇" : "🔊";
+$("snd").onclick = () => { MUTED = !MUTED; try { localStorage.setItem("mute", MUTED ? "1" : "0"); } catch(e){} $("snd").textContent = MUTED ? "🔇" : "🔊"; };
 </script>
 </body>
 </html>
