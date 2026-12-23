@@ -447,11 +447,11 @@ function drawUsers(){
   }).join("");
 }
 
-// ---- الأرباح والسحب (دفتر يدوي: بتسجّل فيه اللي نزل في حسابك على شبكة الإعلانات واللي سحبته)
+// ---- الأرباح والسحب (دفتر يدوي محفوظ في حسابك إنت، مفيش حد غيرك يشوفه من الموقع)
 async function ledgerTab(){
   v("جاري التحميل…");
-  const s = await F.getDocs(F.query(F.collection(db,"ledger"), F.orderBy("at","desc"), F.limit(200)));
-  const rows = s.docs.map(d => ({id:d.id, ...d.data()})), tot = {};
+  const snap = await F.getDoc(F.doc(db,"users",me.uid));
+  const rows = ((snap.data() || {}).ledger || []).slice().sort((a, b) => b.at - a.at), tot = {};
   rows.forEach(r => { tot[r.cur] = (tot[r.cur] || 0) + (r.type === "in" ? 1 : -1) * r.amount; });
   const fm = n => (Math.round(n * 100) / 100).toLocaleString("en-US");
   v(`<div class="card"><b>الرصيد الحالي</b>${Object.keys(tot).map(c => `<div style="font-size:1.4rem;font-weight:800;color:var(--ok)">${fm(tot[c])} ${esc(c)}</div>`).join("") || "<p class='note'>مفيش حركات لسه.</p>"}
@@ -463,8 +463,8 @@ async function ledgerTab(){
   <label>ملاحظة (اختياري)</label><input id="ln" placeholder="مثال: سحب USDT على Bybit">
   <div class="btns"><button class="mini good" data-a="addledger">حفظ الحركة</button></div></div>` +
   rows.map(r => `<div class="card"><b style="color:${r.type === "in" ? "var(--ok)" : "var(--bad)"}">${r.type === "in" ? "+" : "−"} ${fm(r.amount)} ${esc(r.cur)}</b>
-  <div class="note">${when(r.at)} ${r.note ? "• " + esc(r.note) : ""}</div>
-  <div class="btns"><button class="mini warn" data-a="delledger" data-id="${r.id}">حذف</button></div></div>`).join(""));
+  <div class="note">${new Date(r.at).toLocaleString("ar-EG")} ${r.note ? "• " + esc(r.note) : ""}</div>
+  <div class="btns"><button class="mini warn" data-a="delledger" data-id="${esc(r.id)}">حذف</button></div></div>`).join(""));
 }
 
 // ---- التحديث
@@ -498,10 +498,16 @@ const act = {
   addledger: async () => {
     const a = parseFloat($("la").value), c = $("lc").value.trim().toUpperCase();
     if (!(a > 0) || !c) return alert("اكتب المبلغ والعملة.");
-    await F.addDoc(F.collection(db,"ledger"), {type:$("lt").value, amount:a, cur:c, note:$("ln").value.trim(), at:F.serverTimestamp()});
+    const item = {id:Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type:$("lt").value, amount:a, cur:c, note:$("ln").value.trim(), at:Date.now()};
+    await F.updateDoc(F.doc(db,"users",me.uid), {ledger:F.arrayUnion(item)});
     ledgerTab();
   },
-  delledger: async d => { if (confirm("حذف الحركة؟")) { await F.deleteDoc(F.doc(db,"ledger",d.id)); ledgerTab(); } },
+  delledger: async d => {
+    if (!confirm("حذف الحركة؟")) return;
+    const ref = F.doc(db,"users",me.uid), cur = ((await F.getDoc(ref)).data() || {}).ledger || [];
+    await F.updateDoc(ref, {ledger:cur.filter(r => r.id !== d.id)});
+    ledgerTab();
+  },
   savebrand: async () => {
     const n = $("brand").value.trim(); if (!n) return alert("اكتب الاسم.");
     await F.setDoc(F.doc(db,"config","catalog"), {brand:n}, {merge:true}); cat.brand = n; applyBrand();
