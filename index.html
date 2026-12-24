@@ -523,9 +523,9 @@ async function pointsTab(){
   <div>الصافي التقديري لو الكل صرف نقاطه: <b>${f2(V * rpv - E * cpp)} ج.م</b></div>
   <p class="note">ده تقدير = عدد المشاهدات × سعر المشاهدة اللي إنت كاتبه تحت. أرباحك الحقيقية بتشوفها في لوحة شبكة الإعلانات. والموقع بيعدّ المشاهدات من عنده، فممكن تختلف عن أرقام الشبكة.</p></div>
   <div class="card"><b>إعدادات النقاط والمشاهدة</b>
-  <p class="note">الفيديو ده إعلان لمتجرك إنت. ارفع ملف فيديو على GitHub (مثلًا ad.mp4 وأقل من 25 ميجا) واكتب اسمه، أو الصق رابط تيك توك كامل فيه /video/رقم، أو رابط يوتيوب. ملف mp4 بيتأكد إن الشخص شاف الفيديو للآخر، أما تيك توك ويوتيوب فبيستنى عدد الثواني بس. النقاط اللي بتدفعها بتتحول لجواهر حقيقية عليك، فخلّي أسعارها عالية.</p>
+  <p class="note">الفيديو ده إعلان لمتجرك إنت. ارفع ملف فيديو على GitHub (مثلًا ad.mp4 وأقل من 25 ميجا) واكتب اسمه، أو الصق رابط تيك توك كامل فيه /video/رقم، أو رابط يوتيوب. ولو الصقت رابط إعلان من شبكة (زي الرابط الذكي) هيتفتح في تاب جديد ويستنى الثواني. ملف mp4 بيتأكد إن الشخص شاف الفيديو للآخر، أما تيك توك ويوتيوب فبيستنى عدد الثواني بس. النقاط اللي بتدفعها بتتحول لجواهر حقيقية عليك، فخلّي أسعارها عالية.</p>
   <label>تفعيل المشاهدة</label><select id="p_on"><option value="0" ${pc.on ? "" : "selected"}>مقفول</option><option value="1" ${pc.on ? "selected" : ""}>شغّال</option></select>
-  <label>الفيديو (ad.mp4 أو رابط تيك توك أو يوتيوب)</label><input id="p_url" value="${esc(pc.adUrl || "")}" placeholder="https://...">
+  <label>الفيديو أو رابط الإعلان (ad.mp4 أو تيك توك أو يوتيوب أو رابط https)</label><input id="p_url" value="${esc(pc.adUrl || "")}" placeholder="https://...">
   <label>نقاط المشاهدة الواحدة</label><input id="p_ppv" inputmode="numeric" value="${pc.ppv || 1}">
   <label>أقصى عدد مشاهدات في كل فترة (في اليوم فترتين)</label><input id="p_cap" inputmode="numeric" value="${pc.cap || 10}">
   <label>ثواني المشاهدة (من 20 لـ 120)</label><input id="p_secs" inputmode="numeric" value="${pc.secs || 20}">
@@ -743,6 +743,7 @@ function adEmbed(u){
   let m;
   if ((m = u.match(/tiktok\.com\/.*video\/(\d+)/))) return {t:"frame", src:"https://www.tiktok.com/embed/v2/" + m[1]};
   if ((m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{11})/))) return {t:"frame", src:"https://www.youtube.com/embed/" + m[1] + "?autoplay=1&playsinline=1&rel=0"};
+  if (/^https:\/\//i.test(u) && !/\.(mp4|webm)(\?|$)/i.test(u)) return {t:"link", src:u};
   return {t:"video", src:u};
 }
 $("ewatch").onclick = () => {
@@ -764,6 +765,21 @@ $("ewatch").onclick = () => {
     };
     vd.onerror = () => { b.disabled = false; b.textContent = "ابدأ المشاهدة"; m.textContent = "الفيديو مش شغّال دلوقتي، جرّب بعد شوية."; };
     box.appendChild(vd); vd.play().catch(() => {});
+  } else if (a.t === "link") {
+    const hint = document.createElement("p"); hint.className = "note";
+    hint.textContent = "هيتفتح إعلان في تاب جديد. شوفه واستنى لحد ما العدّاد يخلص وارجع هنا. لو ظهر لك محتوى مش مناسب أو طلب منك بياناتك أو فلوسك، اقفله وبلّغنا من زرار الإبلاغ.";
+    box.appendChild(hint);
+    watching = true; wentAway = false;
+    window.open(a.src, "_blank", "noopener");
+    let left = PC.secs || 20;
+    const iv = setInterval(() => {
+      b.textContent = "استنى " + left + " ثانية…";
+      if (left-- <= 0) {
+        clearInterval(iv); watching = false;
+        if (wentAway) done();
+        else { b.disabled = false; b.textContent = "ابدأ المشاهدة"; m.textContent = "لازم تشوف الإعلان في التاب اللي اتفتح قبل ما تاخد النقاط."; }
+      }
+    }, 1000);
   } else {
     const f = document.createElement("iframe");
     f.src = a.src; f.allow = "autoplay; encrypted-media; fullscreen"; f.style.cssText = "width:100%;height:420px;border:0;border-radius:12px;background:#000";
